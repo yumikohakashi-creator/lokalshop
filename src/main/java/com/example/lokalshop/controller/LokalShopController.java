@@ -957,62 +957,72 @@ public class LokalShopController {
     @PostMapping("/api/transaksi")
     @ResponseBody
     public ResponseEntity<?> apiCreateTransaksi(@RequestBody Map<String, Object> payload) {
-        Integer idBarang = Integer.parseInt(payload.get("idBarang").toString());
-        String buyerEmail = payload.get("buyerEmail").toString().trim().toLowerCase();
-        String metode = payload.get("metode") != null ? payload.get("metode").toString() : "QRIS";
+        try {
+            Integer idBarang = Integer.parseInt(payload.get("idBarang").toString());
+            String buyerEmail = payload.get("buyerEmail").toString().trim().toLowerCase();
+            String metode = payload.get("metode") != null ? payload.get("metode").toString() : "QRIS";
 
-        Barang barang = barangRepo.findById(idBarang).orElseThrow();
-        Pengguna pembeli = penggunaRepo.findByEmail(buyerEmail).orElseThrow();
+            Barang barang = barangRepo.findById(idBarang)
+                    .orElseThrow(() -> new RuntimeException("Barang ID " + idBarang + " tidak ditemukan"));
+            Pengguna pembeli = penggunaRepo.findByEmail(buyerEmail)
+                    .orElseThrow(() -> new RuntimeException("Pembeli email " + buyerEmail + " tidak ditemukan di database"));
 
-        if ("Dompet LokalShop".equalsIgnoreCase(metode)) {
-            BigDecimal total = barang.getHarga().add(new BigDecimal("2000"));
-            if (pembeli.getSaldo().compareTo(total) < 0) {
-                return ResponseEntity.badRequest().body(Map.of("message", "Saldo Dompet LokalShop tidak mencukupi."));
+            if ("Dompet LokalShop".equalsIgnoreCase(metode)) {
+                BigDecimal total = barang.getHarga().add(new BigDecimal("2000"));
+                if (pembeli.getSaldo() == null || pembeli.getSaldo().compareTo(total) < 0) {
+                    return ResponseEntity.badRequest().body(Map.of("message", "Saldo Dompet LokalShop tidak mencukupi."));
+                }
+                pembeli.setSaldo(pembeli.getSaldo().subtract(total));
+                penggunaRepo.save(pembeli);
             }
-            pembeli.setSaldo(pembeli.getSaldo().subtract(total));
-            penggunaRepo.save(pembeli);
+
+            List<CodPoint> points = codPointRepo.findAll();
+            CodPoint cp;
+            if (points.isEmpty()) {
+                CodPoint baruCp = new CodPoint();
+                baruCp.setNamaTitik("Gerbang Utama SV IPB Pajajaran");
+                baruCp.setAlamat("Jl. Kumbang No.14, Babakan, Bogor Tengah");
+                baruCp.setKoordinatLokasi("-6.5892, 106.8062");
+                cp = codPointRepo.save(baruCp);
+            } else {
+                cp = points.get(0);
+            }
+
+            BigDecimal biayaLayanan = new BigDecimal("2000.00");
+            BigDecimal totalBayar = barang.getHarga().add(biayaLayanan);
+
+            Transaksi trx = new Transaksi();
+            trx.setBarang(barang);
+            trx.setPembeli(pembeli);
+            trx.setCodPoint(cp);
+            trx.setKodePengajuan("LS-2026-" + UUID.randomUUID().toString().substring(0, 4).toUpperCase());
+            trx.setJumlahBarang(1);
+            trx.setBiayaLayanan(biayaLayanan);
+            trx.setTotalHarga(totalBayar);
+            trx.setStatusTransaksi("Menunggu Konfirmasi");
+            trx.setWaktuPertemuan(LocalDateTime.now().plusDays(1).withHour(16).withMinute(30));
+            Transaksi savedTrx = transaksiRepo.save(trx);
+
+            Pembayaran bayar = new Pembayaran();
+            bayar.setTransaksi(savedTrx);
+            bayar.setMetodePembayaran(metode);
+            bayar.setNominal(totalBayar);
+            bayar.setStatusPembayaran("Berhasil");
+            bayar.setStatusDana("Ditahan");
+            bayar.setWaktuBayar(LocalDateTime.now());
+            pembayaranRepo.save(bayar);
+
+            barang.setStatusListing("Terjual");
+            barangRepo.save(barang);
+
+            return ResponseEntity.ok(toOrderDto(savedTrx));
+        } catch (Exception e) {
+            e.printStackTrace();
+            Throwable root = e;
+            while (root.getCause() != null) root = root.getCause();
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(Map.of("message", "Error server: " + root.getMessage()));
         }
-
-        List<CodPoint> points = codPointRepo.findAll();
-     CodPoint cp;
-     if (points.isEmpty()) {
-         CodPoint baruCp = new CodPoint();
-         baruCp.setNamaTitik("Gerbang Utama SV IPB Pajajaran");
-         baruCp.setAlamat("Jl. Kumbang No.14, Babakan, Bogor Tengah");
-         baruCp.setKoordinatLokasi("-6.5892, 106.8062");
-         cp = codPointRepo.save(baruCp);
-     } else {
-         cp = points.get(0);
-     }
-
-        BigDecimal biayaLayanan = new BigDecimal("2000.00");
-        BigDecimal totalBayar = barang.getHarga().add(biayaLayanan);
-
-        Transaksi trx = new Transaksi();
-        trx.setBarang(barang);
-        trx.setPembeli(pembeli);
-        trx.setCodPoint(cp);
-        trx.setKodePengajuan("LS-2026-" + String.format("%04d", transaksiRepo.count() + 1));
-        trx.setJumlahBarang(1);
-        trx.setBiayaLayanan(biayaLayanan);
-        trx.setTotalHarga(totalBayar);
-        trx.setStatusTransaksi("Menunggu Konfirmasi");
-        trx.setWaktuPertemuan(LocalDateTime.now().plusDays(1).withHour(16).withMinute(30));
-        Transaksi savedTrx = transaksiRepo.save(trx);
-
-        Pembayaran bayar = new Pembayaran();
-        bayar.setTransaksi(savedTrx);
-        bayar.setMetodePembayaran(metode);
-        bayar.setNominal(totalBayar);
-        bayar.setStatusPembayaran("Berhasil");
-        bayar.setStatusDana("Ditahan");
-        bayar.setWaktuBayar(LocalDateTime.now());
-        pembayaranRepo.save(bayar);
-
-        barang.setStatusListing("Terjual");
-        barangRepo.save(barang);
-
-        return ResponseEntity.ok(toOrderDto(savedTrx));
     }
 
     @PutMapping("/api/transaksi/{idTransaksi}/status")
@@ -1020,33 +1030,42 @@ public class LokalShopController {
     public ResponseEntity<?> apiUpdateStatusTransaksi(
             @PathVariable Integer idTransaksi,
             @RequestBody Map<String, Object> payload) {
-        Transaksi trx = transaksiRepo.findById(idTransaksi).orElseThrow();
-        String status = payload.get("status").toString();
-        trx.setStatusTransaksi(status);
+        try {
+            Transaksi trx = transaksiRepo.findById(idTransaksi)
+                    .orElseThrow(() -> new RuntimeException("Transaksi tidak ditemukan"));
+            String status = payload.get("status").toString();
+            trx.setStatusTransaksi(status);
 
-        if (payload.get("alasanBatal") != null) {
-            trx.setAlasanBatal(payload.get("alasanBatal").toString());
-        }
-        if (payload.get("date") != null && payload.get("time") != null) {
-            trx.setWaktuPertemuan(LocalDateTime.parse(payload.get("date") + "T" + payload.get("time") + ":00"));
-        }
+            if (payload.get("alasanBatal") != null) {
+                trx.setAlasanBatal(payload.get("alasanBatal").toString());
+            }
+            if (payload.get("date") != null && payload.get("time") != null) {
+                trx.setWaktuPertemuan(LocalDateTime.parse(payload.get("date") + "T" + payload.get("time") + ":00"));
+            }
 
-        if ("Selesai".equalsIgnoreCase(status)) {
-            trx.setWktKonfirmPembeli(LocalDateTime.now());
-            kreditSaldoPenjualJikaBelum(trx);
-        } else if ("Ditolak".equalsIgnoreCase(status) || "Batal".equalsIgnoreCase(status)) {
-            Barang b = trx.getBarang();
-            b.setStatusListing("Tersedia");
-            barangRepo.save(b);
-            pembayaranRepo.findByTransaksi(trx).ifPresent(bayar -> {
-                bayar.setStatusPembayaran("Gagal");
-                bayar.setStatusDana("Dikembalikan");
-                pembayaranRepo.save(bayar);
-            });
-        }
+            if ("Selesai".equalsIgnoreCase(status)) {
+                trx.setWktKonfirmPembeli(LocalDateTime.now());
+                kreditSaldoPenjualJikaBelum(trx);
+            } else if ("Ditolak".equalsIgnoreCase(status) || "Batal".equalsIgnoreCase(status)) {
+                Barang b = trx.getBarang();
+                b.setStatusListing("Tersedia");
+                barangRepo.save(b);
+                pembayaranRepo.findByTransaksi(trx).ifPresent(bayar -> {
+                    bayar.setStatusPembayaran("Gagal");
+                    bayar.setStatusDana("Dikembalikan");
+                    pembayaranRepo.save(bayar);
+                });
+            }
 
-        Transaksi updated = transaksiRepo.save(trx);
-        return ResponseEntity.ok(toOrderDto(updated));
+            Transaksi updated = transaksiRepo.save(trx);
+            return ResponseEntity.ok(toOrderDto(updated));
+        } catch (Exception e) {
+            e.printStackTrace();
+            Throwable root = e;
+            while (root.getCause() != null) root = root.getCause();
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(Map.of("message", "Error update status: " + root.getMessage()));
+        }
     }
 
     @GetMapping("/api/pengguna/by-email")
