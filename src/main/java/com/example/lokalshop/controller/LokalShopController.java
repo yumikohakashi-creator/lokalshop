@@ -999,7 +999,7 @@ public class LokalShopController {
             trx.setJumlahBarang(1);
             trx.setBiayaLayanan(biayaLayanan);
             trx.setTotalHarga(totalBayar);
-            trx.setStatusTransaksi("Menunggu Konfirmasi");
+            trx.setStatusTransaksi("Pengajuan");
             trx.setWaktuPertemuan(LocalDateTime.now().plusDays(1).withHour(16).withMinute(30));
             Transaksi savedTrx = transaksiRepo.save(trx);
 
@@ -1026,47 +1026,60 @@ public class LokalShopController {
     }
 
     @PutMapping("/api/transaksi/{idTransaksi}/status")
-    @ResponseBody
-    public ResponseEntity<?> apiUpdateStatusTransaksi(
-            @PathVariable Integer idTransaksi,
-            @RequestBody Map<String, Object> payload) {
-        try {
-            Transaksi trx = transaksiRepo.findById(idTransaksi)
-                    .orElseThrow(() -> new RuntimeException("Transaksi tidak ditemukan"));
-            String status = payload.get("status").toString();
-            trx.setStatusTransaksi(status);
+ @ResponseBody
+ public ResponseEntity<?> apiUpdateStatusTransaksi(
+         @PathVariable Integer idTransaksi,
+         @RequestBody Map<String, Object> payload) {
+     try {
+         Transaksi trx = transaksiRepo.findById(idTransaksi)
+                 .orElseThrow(() -> new RuntimeException("Transaksi tidak ditemukan"));
+         String status = payload.get("status").toString();
 
-            if (payload.get("alasanBatal") != null) {
-                trx.setAlasanBatal(payload.get("alasanBatal").toString());
-            }
-            if (payload.get("date") != null && payload.get("time") != null) {
-                trx.setWaktuPertemuan(LocalDateTime.parse(payload.get("date") + "T" + payload.get("time") + ":00"));
-            }
+         if ("Menunggu Titik Temu COD".equalsIgnoreCase(status)
+                 || "Jadwal COD Disepakati".equalsIgnoreCase(status)
+                 || "Menunggu Konfirmasi Pembeli".equalsIgnoreCase(status)) {
+             trx.setStatusTransaksi("Menunggu Pertemuan");
+         } else if ("Ditolak".equalsIgnoreCase(status) || "Batal".equalsIgnoreCase(status)) {
+             trx.setStatusTransaksi("Batal");
+         } else if ("Selesai".equalsIgnoreCase(status)) {
+             trx.setStatusTransaksi("Selesai");
+         } else {
+             trx.setStatusTransaksi("Pengajuan");
+         }
 
-            if ("Selesai".equalsIgnoreCase(status)) {
-                trx.setWktKonfirmPembeli(LocalDateTime.now());
-                kreditSaldoPenjualJikaBelum(trx);
-            } else if ("Ditolak".equalsIgnoreCase(status) || "Batal".equalsIgnoreCase(status)) {
-                Barang b = trx.getBarang();
-                b.setStatusListing("Tersedia");
-                barangRepo.save(b);
-                pembayaranRepo.findByTransaksi(trx).ifPresent(bayar -> {
-                    bayar.setStatusPembayaran("Gagal");
-                    bayar.setStatusDana("Dikembalikan");
-                    pembayaranRepo.save(bayar);
-                });
-            }
+         if (payload.get("alasanBatal") != null) {
+             trx.setAlasanBatal(payload.get("alasanBatal").toString());
+         }
+         if (payload.get("date") != null && payload.get("time") != null) {
+             trx.setWaktuPertemuan(LocalDateTime.parse(payload.get("date") + "T" + payload.get("time") + ":00"));
+         }
 
-            Transaksi updated = transaksiRepo.save(trx);
-            return ResponseEntity.ok(toOrderDto(updated));
-        } catch (Exception e) {
-            e.printStackTrace();
-            Throwable root = e;
-            while (root.getCause() != null) root = root.getCause();
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(Map.of("message", "Error update status: " + root.getMessage()));
-        }
-    }
+         if ("Menunggu Konfirmasi Pembeli".equalsIgnoreCase(status)) {
+             trx.setWktKonfirmPenjual(LocalDateTime.now());
+         } else if ("Selesai".equalsIgnoreCase(status)) {
+             trx.setWktKonfirmPembeli(LocalDateTime.now());
+             kreditSaldoPenjualJikaBelum(trx);
+         } else if ("Ditolak".equalsIgnoreCase(status) || "Batal".equalsIgnoreCase(status)) {
+             Barang b = trx.getBarang();
+             b.setStatusListing("Tersedia");
+             barangRepo.save(b);
+             pembayaranRepo.findByTransaksi(trx).ifPresent(bayar -> {
+                 bayar.setStatusPembayaran("Gagal");
+                 bayar.setStatusDana("Dikembalikan");
+                 pembayaranRepo.save(bayar);
+             });
+         }
+
+         Transaksi updated = transaksiRepo.save(trx);
+         return ResponseEntity.ok(toOrderDto(updated));
+     } catch (Exception e) {
+         e.printStackTrace();
+         Throwable root = e;
+         while (root.getCause() != null) root = root.getCause();
+         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                 .body(Map.of("message", "Error update status: " + root.getMessage()));
+     }
+ }
 
     @GetMapping("/api/pengguna/by-email")
     @ResponseBody
