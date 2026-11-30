@@ -1072,8 +1072,8 @@
       document.querySelector("main")?.scrollTo(0, 0);
       window.scrollTo(0, 0);
 
-      if (["wallet", "orders", "profile"].includes(next) && loggedIn) {
-        await Promise.all([syncTransaksiFromServer(), syncWalletFromServer(currentEmail)]);
+      if (next === "wallet" && loggedIn) {
+        syncWalletFromServer(currentEmail);
       }
     }
 
@@ -1179,9 +1179,15 @@
           return;
         }
         const createdOrder = await res.json();
-        await refreshAllFromDatabase(currentEmail);
-        const foundIdx = orders.findIndex((o) => o.id === createdOrder.id);
-        setActiveOrder(foundIdx >= 0 ? foundIdx : Math.max(0, orders.length - 1));
+        setProducts((ps) =>
+          ps.map((p) => (p.id === activeSelected.id ? { ...p, stock: 0 } : p)),
+        );
+        const nextOrders = [...orders, createdOrder];
+        setOrders(nextOrders);
+        setActiveOrder(nextOrders.length - 1);
+        if (method === "Dompet LokalShop") {
+          syncWalletFromServer(currentEmail);
+        }
         setLocked(false);
         go("verified");
       } catch (_) {
@@ -1431,7 +1437,18 @@
           body: JSON.stringify({ status: newStatus, ...extra }),
         });
         if (res.ok) {
-          await refreshAllFromDatabase(currentEmail);
+          const updatedOrder = await res.json();
+          setOrders((prev) =>
+            prev.map((o) => (o.dbId === updatedOrder.dbId ? updatedOrder : o)),
+          );
+          if (newStatus === "Ditolak" || newStatus === "Batal") {
+            setProducts((ps) =>
+              ps.map((p) => (p.id === targetOrder.product.id ? { ...p, stock: 1 } : p)),
+            );
+          }
+          if (newStatus === "Selesai") {
+            await syncWalletFromServer(currentEmail);
+          }
         }
       } catch (_) {}
     }
