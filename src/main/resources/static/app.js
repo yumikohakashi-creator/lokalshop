@@ -2,7 +2,7 @@
 (() => {
   "use strict";
 
-  const STORAGE_KEY = "lokalshop_app_state_v3";
+  const STORAGE_KEY = "lokalshop_app_state_v4";
   const API_BASE = "/api";
   const ADMIN_FEE = 2000;
   const SUPER_BOOST_FEE = 5000;
@@ -197,145 +197,9 @@
     });
   }
 
-  const initialProducts = [
-    {
-      id: 1,
-      name: "Jaket Denim Levi’s Vintage",
-      price: 185000,
-      category: "Fashion",
-      condition: "Preloved - Seperti Baru",
-      distance: "800 m",
-      lat: -6.5878,
-      lng: 106.8016,
-      image: 0,
-      customImage: null,
-      stock: 1,
-      seller: "Raka Pratama",
-      sellerEmail: "raka@lokalshop.id",
-      boosted: true,
-      description:
-        "Ukuran L fit XL, bahan denim tebal tapi adem dipakai ke kampus. Sudah dicuci bersih, siap cek langsung saat COD.",
-    },
-    {
-      id: 2,
-      name: "Kalkulator Ilmiah Casio fx-991ES",
-      price: 145000,
-      category: "Alat Kuliah",
-      condition: "Preloved - Seperti Baru",
-      distance: "600 m",
-      lat: -6.5892,
-      lng: 106.8062,
-      image: 2,
-      customImage: null,
-      stock: 1,
-      seller: "Yumiko",
-      sellerEmail: "yumiko@lokalshop.id",
-      boosted: true,
-      description:
-        "Tombol empuk semua, layar jernih, baterai awet, lengkap dengan tutup geser bawaan. Cocok untuk praktikum & ujian.",
-    },
-    {
-      id: 3,
-      name: "Lampu Meja Belajar LED Lipat",
-      price: 65000,
-      category: "Rumah",
-      condition: "Baru",
-      distance: "900 m",
-      lat: -6.5912,
-      lng: 106.7998,
-      image: 3,
-      customImage: null,
-      stock: 1,
-      seller: "Yumiko",
-      sellerEmail: "yumiko@lokalshop.id",
-      description:
-        "Kondisi baru belum terpakai, 3 tingkat kecerahan cahaya hangat dan putih, hemat listrik di kamar kos.",
-    },
-    {
-      id: 4,
-      name: "Kipas Angin Meja Mini Portable",
-      price: 75000,
-      category: "Elektronik",
-      condition: "Preloved - Seperti Baru",
-      distance: "1,2 km",
-      lat: -6.6015,
-      lng: 106.8054,
-      image: 1,
-      customImage: null,
-      stock: 1,
-      seller: "Dinda Putri",
-      sellerEmail: "dinda@lokalshop.id",
-      description:
-        "Angin kencang dan tidak berisik buat belajar di kos, pengisian daya pakai kabel USB Type-C.",
-    },
-    {
-      id: 5,
-      name: "Tas Ransel Laptop 15.6 Inch",
-      price: 175000,
-      category: "Alat Kuliah",
-      condition: "Baru",
-      distance: "1,4 km",
-      lat: -6.5892,
-      lng: 106.8062,
-      image: 2,
-      customImage: null,
-      stock: 1,
-      seller: "Asty Maharani",
-      sellerEmail: "asty@lokalshop.id",
-      description:
-        "Kompartemen laptop empuk dengan banyak sekat charger dan tumbler. Bahan tahan percikan air hujan.",
-    },
-    {
-      id: 6,
-      name: "Rak Buku Susun Minimalis Kos",
-      price: 95000,
-      category: "Rumah",
-      condition: "Preloved - Baik",
-      distance: "2,1 km",
-      lat: -6.5956,
-      lng: 106.7905,
-      image: 3,
-      customImage: null,
-      stock: 1,
-      seller: "Nadia Safitri",
-      sellerEmail: "nadia@lokalshop.id",
-      description:
-        "Kokoh untuk merapikan buku kuliah dan perlengkapan di meja kos. Mudah dibongkar pasang saat pindahan.",
-    },
-  ];
-
-  const initialOrders = [
-    {
-      id: "LS-2026-0001",
-      product: initialProducts[0],
-      buyerName: "Yumiko",
-      buyerEmail: "yumiko@lokalshop.id",
-      sellerName: "Raka Pratama",
-      sellerEmail: "raka@lokalshop.id",
-      status: "Menunggu Konfirmasi",
-      settledToSeller: false,
-      place: "Gerbang Utama SV IPB Pajajaran",
-      date: new Date(Date.now() + 86400000).toISOString().slice(0, 10),
-      time: "16:30",
-    },
-    {
-      id: "LS-2026-0002",
-      product: initialProducts[2],
-      buyerName: "Asty Maharani",
-      buyerEmail: "asty@lokalshop.id",
-      sellerName: "Yumiko",
-      sellerEmail: "yumiko@lokalshop.id",
-      status: "Menunggu Konfirmasi",
-      settledToSeller: false,
-      place: "Taman Sempur",
-      date: new Date(Date.now() + 86400000).toISOString().slice(0, 10),
-      time: "17:00",
-    },
-  ];
-
   function loadPersistedState() {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem("lokalshop_app_state_v2");
+      const raw = localStorage.getItem(STORAGE_KEY);
       return raw ? JSON.parse(raw) : null;
     } catch (_) {
       return null;
@@ -349,9 +213,7 @@
       localStorage.setItem(
         STORAGE_KEY,
         JSON.stringify({
-          products,
           likes,
-          orders,
           userId,
           name,
           email,
@@ -371,15 +233,14 @@
       screen = value;
     },
   );
-  let products = saved?.products || initialProducts;
+  let products = [];
   const setProducts = createSetter(
     () => products,
     (value) => {
       products = value;
-      savePersistedState();
     },
   );
-  let selected = products[0] || initialProducts[0];
+  let selected = null;
   const setSelected = createSetter(
     () => selected,
     (value) => {
@@ -481,12 +342,11 @@
       locked = value;
     },
   );
-  let orders = saved?.orders || initialOrders;
+  let orders = [];
   const setOrders = createSetter(
     () => orders,
     (value) => {
       orders = value;
-      savePersistedState();
     },
   );
   let activeOrder = 0;
@@ -587,12 +447,6 @@
 
   // Dompet disimpan per email pengguna: { [email]: { balance: number, transactions: [] } }
   let wallets = saved?.wallets || {};
-  if (saved?.email && typeof saved?.balance === "number" && !wallets[saved.email.toLowerCase()]) {
-    wallets[saved.email.toLowerCase()] = {
-      balance: saved.balance,
-      transactions: saved.transactions || [],
-    };
-  }
   const setWallets = createSetter(
     () => wallets,
     (value) => {
@@ -615,87 +469,6 @@
       const next = updater(current);
       return { ...prev, [key]: next };
     });
-  }
-
-  // Sinkronkan perubahan saldo ke backend PostgreSQL (jika endpoint tersedia)
-  async function syncSaldoToServer(targetEmail, newBalance) {
-    if (!targetEmail) return;
-    try {
-      await fetch(`${API_BASE}/pengguna/saldo`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: targetEmail, saldo: newBalance }),
-      });
-    } catch (_) {}
-  }
-
-  // Teruskan dana penjualan ke Dompet LokalShop milik penjual ketika pesanan selesai
-  function settleOrderToSeller(targetOrder) {
-    if (!targetOrder || targetOrder.settledToSeller) return;
-    const sellerKey = (targetOrder.sellerEmail || "").trim().toLowerCase();
-    const earned = Number(targetOrder.product?.price || 0);
-    if (!sellerKey || earned <= 0) return;
-
-    const currentBalance = Number(getUserWallet(sellerKey).balance || 0);
-    const nextBalance = currentBalance + earned;
-
-    updateUserWallet(sellerKey, (w) => ({
-      balance: Number(w.balance || 0) + earned,
-      transactions: [
-        {
-          title: `Hasil Penjualan: ${targetOrder.product.name}`,
-          subtitle: `Pesanan ${targetOrder.id} selesai • Siap ditarik`,
-          amount: `+${rupiah(earned)}`,
-          type: "credit",
-        },
-        ...(w.transactions || []),
-      ],
-    }));
-    syncSaldoToServer(sellerKey, nextBalance);
-  }
-
-  // Rekonsiliasi otomatis: setiap pesanan berstatus "Selesai" yang belum dikreditkan langsung masuk ke dompet penjual
-  function reconcileCompletedOrders() {
-    let changed = false;
-    const nextOrders = orders.map((o) => {
-      if (o.status === "Selesai" && !o.settledToSeller) {
-        const sellerKey = (o.sellerEmail || "").trim().toLowerCase();
-        const earned = Number(o.product?.price || 0);
-        if (sellerKey && earned > 0) {
-          const current = wallets[sellerKey] || { balance: 0, transactions: [] };
-          const alreadyLogged = (current.transactions || []).some((tx) =>
-            String(tx.subtitle || "").includes(o.id),
-          );
-          if (!alreadyLogged) {
-            const nextBal = Number(current.balance || 0) + earned;
-            wallets = {
-              ...wallets,
-              [sellerKey]: {
-                balance: nextBal,
-                transactions: [
-                  {
-                    title: `Hasil Penjualan: ${o.product.name}`,
-                    subtitle: `Pesanan ${o.id} selesai • Siap ditarik`,
-                    amount: `+${rupiah(earned)}`,
-                    type: "credit",
-                  },
-                  ...(current.transactions || []),
-                ],
-              },
-            };
-            syncSaldoToServer(sellerKey, nextBal);
-          }
-        }
-        changed = true;
-        return { ...o, settledToSeller: true };
-      }
-      return o;
-    });
-
-    if (changed) {
-      orders = nextOrders;
-      savePersistedState();
-    }
   }
 
   let settled = false;
@@ -818,13 +591,30 @@
     },
   );
 
-  // Muat katalog barang terbaru dari PostgreSQL saat aplikasi dibuka
+  // Sinkronkan saldo pengguna langsung dari tabel pengguna PostgreSQL
+  async function syncWalletFromServer(targetEmail) {
+    const cleanEmail = (targetEmail || email || "").trim().toLowerCase();
+    if (!cleanEmail) return;
+    try {
+      const res = await fetch(`${API_BASE}/pengguna/by-email?email=${encodeURIComponent(cleanEmail)}`);
+      if (!res.ok) return;
+      const data = await res.json();
+      const user = data.user || data;
+      const dbSaldo = Number(user.saldo ?? 0);
+      updateUserWallet(cleanEmail, (w) => ({
+        balance: dbSaldo,
+        transactions: w.transactions || [],
+      }));
+    } catch (_) {}
+  }
+
+  // Muat katalog barang terbaru dari PostgreSQL
   async function syncBarangFromServer() {
     try {
       const res = await fetch(`${API_BASE}/barang`);
       if (!res.ok) return;
       const dbItems = await res.json();
-      if (Array.isArray(dbItems) && dbItems.length > 0) {
+      if (Array.isArray(dbItems)) {
         const mapped = dbItems.map((item, idx) => ({
           id: item.id,
           name: item.name,
@@ -836,15 +626,62 @@
           lng: 106.8062,
           image: idx % 4,
           customImage: item.customImage || null,
-          stock: Number(item.stock ?? 1),
+          stock: Number(item.stock ?? 0),
           seller: item.seller || "Tetangga",
           sellerEmail: item.sellerEmail || "",
           boosted: Boolean(item.boosted),
           description: item.description || "",
         }));
         setProducts(mapped);
+        if (!selected && mapped.length > 0) setSelected(mapped[0]);
       }
     } catch (_) {}
+  }
+
+  // Muat semua transaksi COD dari PostgreSQL & bangun riwayat kredit dompet penjual
+  async function syncTransaksiFromServer() {
+    try {
+      const res = await fetch(`${API_BASE}/transaksi`);
+      if (!res.ok) return;
+      const dbOrders = await res.json();
+      if (Array.isArray(dbOrders)) {
+        setOrders(dbOrders);
+        const cleanEmail = (email || "").trim().toLowerCase();
+        if (cleanEmail) {
+          const completedSales = dbOrders.filter(
+            (o) =>
+              o.status === "Selesai" &&
+              (o.sellerEmail || "").trim().toLowerCase() === cleanEmail,
+          );
+          if (completedSales.length > 0) {
+            updateUserWallet(cleanEmail, (w) => {
+              const existing = w.transactions || [];
+              const merged = [...existing];
+              for (const sale of completedSales) {
+                const already = merged.some((tx) => String(tx.subtitle || "").includes(sale.id));
+                if (!already) {
+                  merged.unshift({
+                    title: `Hasil Penjualan: ${sale.product.name}`,
+                    subtitle: `Pesanan ${sale.id} selesai • Siap ditarik`,
+                    amount: `+${rupiah(sale.product.price)}`,
+                    type: "credit",
+                  });
+                }
+              }
+              return { balance: w.balance, transactions: merged };
+            });
+          }
+        }
+      }
+    } catch (_) {}
+  }
+
+  async function refreshAllFromDatabase(targetEmail) {
+    await Promise.all([
+      syncBarangFromServer(),
+      syncTransaksiFromServer(),
+      syncWalletFromServer(targetEmail),
+    ]);
   }
 
   function Button({ children, variant = "primary", className = "", ...props }) {
@@ -1063,8 +900,8 @@
     }
     return el("div", {
       role: "img",
-      "aria-label": product.name,
-      className: `product-photo photo-${product.image ?? 0} ${className}`,
+      "aria-label": product?.name || "Produk",
+      className: `product-photo photo-${product?.image ?? 0} ${className}`,
     });
   }
 
@@ -1160,7 +997,6 @@
   }
 
   function renderApp() {
-    reconcileCompletedOrders();
     expireCurrentPayment = expirePayment;
     const activeSelected = products.find((p) => p.id === selected?.id) || selected || products[0];
     const currentEmail = (email || "").toLowerCase();
@@ -1209,7 +1045,7 @@
       return true;
     }
 
-    function go(next) {
+    async function go(next) {
       const protectedScreens = ["favorites", "products", "add", "orders", "wallet", "checkout"];
       if (protectedScreens.includes(next) && !loggedIn) {
         setScreen("login");
@@ -1235,6 +1071,10 @@
       setModal("");
       document.querySelector("main")?.scrollTo(0, 0);
       window.scrollTo(0, 0);
+
+      if (["wallet", "orders", "profile"].includes(next) && loggedIn) {
+        await Promise.all([syncTransaksiFromServer(), syncWalletFromServer(currentEmail)]);
+      }
     }
 
     function openProduct(p) {
@@ -1245,10 +1085,6 @@
     function toggleLike(id) {
       if (!requireAuth("menyimpan barang favorit")) return;
       setLikes((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
-    }
-
-    function updateStatus(status) {
-      setOrders((prev) => prev.map((o, i) => (i === activeOrder ? { ...o, status } : o)));
     }
 
     function startPayment() {
@@ -1287,30 +1123,35 @@
         setError("Saldo tidak mencukupi. Pilih metode pembayaran QRIS.");
         return;
       }
-      if (method === "Dompet LokalShop") {
-        const nextBalance = Number(balance || 0) - total;
-        updateUserWallet(currentEmail, (w) => ({
-          balance: nextBalance,
-          transactions: [
-            {
-              title:
-                paymentType === "boost"
-                  ? `Super Boost: ${activeSelected.name}`
-                  : `Pembelian ${activeSelected.name}`,
-              subtitle:
-                paymentType === "boost"
-                  ? "Hari ini • Promosi 7 hari"
-                  : "Hari ini • Pembayaran Dompet",
-              amount: `-${rupiah(total)}`,
-              type: "debit",
-            },
-            ...(w.transactions || []),
-          ],
-        }));
-        syncSaldoToServer(currentEmail, nextBalance);
-      }
 
       if (paymentType === "boost") {
+        if (method === "Dompet LokalShop") {
+          try {
+            const res = await fetch(`${API_BASE}/barang/${activeSelected.id}/boost`, {
+              method: "POST",
+            });
+            if (!res.ok) {
+              const err = await res.json().catch(() => ({}));
+              setError(err.message || "Gagal memproses Super Boost.");
+              return;
+            }
+            const data = await res.json();
+            if (data.user) {
+              updateUserWallet(currentEmail, (w) => ({
+                balance: Number(data.user.saldo ?? 0),
+                transactions: [
+                  {
+                    title: `Super Boost: ${activeSelected.name}`,
+                    subtitle: "Hari ini • Promosi 7 hari",
+                    amount: `-${rupiah(total)}`,
+                    type: "debit",
+                  },
+                  ...(w.transactions || []),
+                ],
+              }));
+            }
+          } catch (_) {}
+        }
         setProducts((ps) =>
           ps.map((p) => (p.id === activeSelected.id ? { ...p, boosted: true } : p)),
         );
@@ -1321,40 +1162,31 @@
         return;
       }
 
-      // Sinkronkan stok 0 / Terjual ke database PostgreSQL
+      // Simpan pesanan baru langsung ke tabel transaksi & pembayaran PostgreSQL
       try {
-        await fetch(`${API_BASE}/barang/${activeSelected.id}`, {
-          method: "PUT",
+        const res = await fetch(`${API_BASE}/transaksi`, {
+          method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            name: activeSelected.name,
-            description: activeSelected.description || "",
-            price: activeSelected.price,
-            stock: 0,
-            category: activeSelected.category,
-            condition: activeSelected.condition || "Preloved",
-            customImage: activeSelected.customImage || null,
+            idBarang: activeSelected.id,
+            buyerEmail: currentEmail,
+            metode: method,
           }),
         });
-      } catch (_) {}
-
-      const newOrder = {
-        id: `LS-2026-${String(orders.length + 1).padStart(4, "0")}`,
-        product: { ...activeSelected, stock: 0 },
-        buyerName: name || "Pengguna LokalShop",
-        buyerEmail: currentEmail,
-        sellerName: activeSelected.seller,
-        sellerEmail: activeSelected.sellerEmail,
-        status: "Menunggu Konfirmasi",
-        settledToSeller: false,
-        place: "Gerbang Utama SV IPB Pajajaran",
-        date: new Date(Date.now() + 86400000).toISOString().slice(0, 10),
-        time: "16:30",
-      };
-      setOrders((prev) => [...prev, newOrder]);
-      setActiveOrder(orders.length);
-      setLocked(false);
-      go("verified");
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          setError(err.message || "Gagal menyimpan transaksi ke server.");
+          return;
+        }
+        const createdOrder = await res.json();
+        await refreshAllFromDatabase(currentEmail);
+        const foundIdx = orders.findIndex((o) => o.id === createdOrder.id);
+        setActiveOrder(foundIdx >= 0 ? foundIdx : Math.max(0, orders.length - 1));
+        setLocked(false);
+        go("verified");
+      } catch (_) {
+        setError("Gagal terhubung ke server Spring Boot.");
+      }
     }
 
     // LOGIN TERHUBUNG KE DATABASE POSTGRESQL (public.pengguna)
@@ -1391,13 +1223,13 @@
         setEmail(resolvedEmail);
 
         updateUserWallet(resolvedEmail, (w) => ({
-          balance: Math.max(Number(w.balance || 0), serverBalance),
+          balance: serverBalance,
           transactions: w.transactions || [],
         }));
 
         setLoggedIn(true);
         setPassword("");
-        reconcileCompletedOrders();
+        await refreshAllFromDatabase(resolvedEmail);
         go("home");
         notify(`Selamat datang kembali di LokalShop, ${user.nama || user.name || "Tetangga"}!`);
       } catch (err) {
@@ -1444,6 +1276,7 @@
         updateUserWallet(cleanEmail, () => ({ balance: 0, transactions: [] }));
         setLoggedIn(true);
         setPassword("");
+        await refreshAllFromDatabase(cleanEmail);
         go("home");
         notify("Akun berhasil dibuat!");
       } catch (err) {
@@ -1544,7 +1377,7 @@
       go("add");
     }
 
-    function handleWithdrawSubmit(e) {
+    async function handleWithdrawSubmit(e) {
       e.preventDefault();
       const amt = Number(withdrawAmount);
       if (!withdrawAccount.trim() || !withdrawAccountName.trim()) {
@@ -1555,25 +1388,52 @@
         setError("Nominal penarikan minimal Rp 10.000 dan tidak melebihi saldo tersedia.");
         return;
       }
-      const nextBalance = Number(balance || 0) - amt;
-      updateUserWallet(currentEmail, (w) => ({
-        balance: nextBalance,
-        transactions: [
-          {
-            title: `Tarik Dana ke ${withdrawMethod}`,
-            subtitle: `${withdrawAccount} (${withdrawAccountName})`,
-            amount: `-${rupiah(amt)}`,
-            type: "debit",
-          },
-          ...(w.transactions || []),
-        ],
-      }));
-      syncSaldoToServer(currentEmail, nextBalance);
-      setWithdrawAccount("");
-      setWithdrawAmount("");
-      setError("");
-      setModal("");
-      notify(`Penarikan ${rupiah(amt)} ke ${withdrawMethod} berhasil diproses!`);
+      try {
+        const res = await fetch(`${API_BASE}/wallet/withdraw`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ nominal: amt }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          setError(data.message || "Gagal memproses penarikan dana.");
+          return;
+        }
+        const serverSaldo = Number(data.user?.saldo ?? Math.max(0, balance - amt));
+        updateUserWallet(currentEmail, (w) => ({
+          balance: serverSaldo,
+          transactions: [
+            {
+              title: `Tarik Dana ke ${withdrawMethod}`,
+              subtitle: `${withdrawAccount} (${withdrawAccountName})`,
+              amount: `-${rupiah(amt)}`,
+              type: "debit",
+            },
+            ...(w.transactions || []),
+          ],
+        }));
+        setWithdrawAccount("");
+        setWithdrawAmount("");
+        setError("");
+        setModal("");
+        notify(`Penarikan ${rupiah(amt)} ke ${withdrawMethod} berhasil diproses!`);
+      } catch (_) {
+        setError("Gagal terhubung ke server Spring Boot.");
+      }
+    }
+
+    async function updateOrderStatusOnServer(targetOrder, newStatus, extra = {}) {
+      if (!targetOrder?.dbId) return;
+      try {
+        const res = await fetch(`${API_BASE}/transaksi/${targetOrder.dbId}/status`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ status: newStatus, ...extra }),
+        });
+        if (res.ok) {
+          await refreshAllFromDatabase(currentEmail);
+        }
+      } catch (_) {}
     }
 
     const filtered = products
@@ -2007,6 +1867,7 @@
           ),
 
         screen === "detail" &&
+          activeSelected &&
           el(
             fragment,
             null,
@@ -2149,6 +2010,7 @@
           ),
 
         screen === "checkout" &&
+          activeSelected &&
           el(
             "div",
             { className: "flow-container" },
@@ -2345,7 +2207,7 @@
                   "span",
                   null,
                   paymentType === "boost"
-                    ? `Super Boost untuk ${activeSelected.name} langsung aktif 7 hari setelah konfirmasi.`
+                    ? `Super Boost untuk ${activeSelected?.name} langsung aktif 7 hari setelah konfirmasi.`
                     : "Stok berhasil dikunci. Dana ditahan aman hingga barang diterima saat COD.",
                 ),
               ),
@@ -2510,7 +2372,7 @@
               Button,
               {
                 className: "full",
-                onClick: () => {
+                onClick: async () => {
                   if (outside) {
                     setError("Lokasi pertemuan melebihi batas radius maksimal yang diizinkan");
                     return;
@@ -2519,13 +2381,11 @@
                     setError("Pilih tanggal dan waktu pertemuan yang valid.");
                     return;
                   }
-                  setOrders((prev) =>
-                    prev.map((o, i) =>
-                      i === activeOrder
-                        ? { ...o, status: "Jadwal COD Disepakati", place, date, time }
-                        : o,
-                    ),
-                  );
+                  await updateOrderStatusOnServer(order, "Jadwal COD Disepakati", {
+                    place,
+                    date,
+                    time,
+                  });
                   go("orders");
                   notify("Pengajuan titik temu Safe COD berhasil dikirim");
                 },
@@ -2953,15 +2813,9 @@
                             el(
                               Button,
                               {
-                                onClick: () => {
+                                onClick: async () => {
                                   setActiveOrder(realIndex);
-                                  setOrders((prev) =>
-                                    prev.map((x, i) =>
-                                      i === realIndex
-                                        ? { ...x, status: "Menunggu Titik Temu COD" }
-                                        : x,
-                                    ),
-                                  );
+                                  await updateOrderStatusOnServer(o, "Menunggu Titik Temu COD");
                                   notify("Pesanan diterima! Dana ditahan aman hingga COD selesai.");
                                 },
                               },
@@ -3043,14 +2897,11 @@
                               Button,
                               {
                                 className: "full",
-                                onClick: () => {
+                                onClick: async () => {
                                   setActiveOrder(realIndex);
-                                  setOrders((prev) =>
-                                    prev.map((x, i) =>
-                                      i === realIndex
-                                        ? { ...x, status: "Menunggu Konfirmasi Pembeli" }
-                                        : x,
-                                    ),
+                                  await updateOrderStatusOnServer(
+                                    o,
+                                    "Menunggu Konfirmasi Pembeli",
                                   );
                                   notify(
                                     "Penyerahan dikonfirmasi. Menunggu pembeli menerima barang.",
@@ -3064,16 +2915,9 @@
                               Button,
                               {
                                 className: "full",
-                                onClick: () => {
+                                onClick: async () => {
                                   setActiveOrder(realIndex);
-                                  settleOrderToSeller(o);
-                                  setOrders((prev) =>
-                                    prev.map((x, i) =>
-                                      i === realIndex
-                                        ? { ...x, status: "Selesai", settledToSeller: true }
-                                        : x,
-                                    ),
-                                  );
+                                  await updateOrderStatusOnServer(o, "Selesai");
                                   setSettled(true);
                                   setRating(0);
                                   setReview("");
@@ -3103,16 +2947,9 @@
                             Button,
                             {
                               className: "full",
-                              onClick: () => {
+                              onClick: async () => {
                                 setActiveOrder(realIndex);
-                                settleOrderToSeller(o);
-                                setOrders((prev) =>
-                                  prev.map((x, i) =>
-                                    i === realIndex
-                                      ? { ...x, status: "Selesai", settledToSeller: true }
-                                      : x,
-                                  ),
-                                );
+                                await updateOrderStatusOnServer(o, "Selesai");
                                 setSettled(true);
                                 setRating(0);
                                 setReview("");
@@ -3812,7 +3649,7 @@
                 el(
                   "p",
                   { className: "muted" },
-                  activeSelected.name,
+                  activeSelected?.name,
                   " akan dihapus dari daftar produkmu.",
                 ),
                 el(
@@ -3820,16 +3657,13 @@
                   {
                     variant: "danger",
                     className: "full",
-                    onClick: () => {
-                      setProducts((ps) =>
-                        ps.filter(
-                          (p) =>
-                            !(
-                              p.id === activeSelected.id &&
-                              p.sellerEmail?.toLowerCase() === currentEmail
-                            ),
-                        ),
-                      );
+                    onClick: async () => {
+                      try {
+                        await fetch(`${API_BASE}/barang/${activeSelected.id}`, {
+                          method: "DELETE",
+                        });
+                        await syncBarangFromServer();
+                      } catch (_) {}
                       setModal("");
                       notify("Produk berhasil dihapus");
                     },
@@ -3877,13 +3711,8 @@
                   {
                     variant: "danger",
                     className: "full",
-                    onClick: () => {
-                      updateStatus("Ditolak");
-                      setProducts((ps) =>
-                        ps.map((p) =>
-                          p.id === order.product.id ? { ...p, stock: Math.max(p.stock, 1) } : p,
-                        ),
-                      );
+                    onClick: async () => {
+                      await updateOrderStatusOnServer(order, "Ditolak", { alasanBatal: reason });
                       setModal("");
                       notify(`Pesanan ditolak: ${reason}. Refund diproses otomatis.`);
                     },
@@ -4029,6 +3858,6 @@
   );
 
   detectRealGps(null, false);
-  syncBarangFromServer();
+  refreshAllFromDatabase(email);
   render();
 })();
