@@ -617,12 +617,27 @@
     });
   }
 
+  // Sinkronkan perubahan saldo ke backend PostgreSQL (jika endpoint tersedia)
+  async function syncSaldoToServer(targetEmail, newBalance) {
+    if (!targetEmail) return;
+    try {
+      await fetch(`${API_BASE}/pengguna/saldo`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: targetEmail, saldo: newBalance }),
+      });
+    } catch (_) {}
+  }
+
   // Teruskan dana penjualan ke Dompet LokalShop milik penjual ketika pesanan selesai
   function settleOrderToSeller(targetOrder) {
     if (!targetOrder || targetOrder.settledToSeller) return;
     const sellerKey = (targetOrder.sellerEmail || "").trim().toLowerCase();
     const earned = Number(targetOrder.product?.price || 0);
     if (!sellerKey || earned <= 0) return;
+
+    const currentBalance = Number(getUserWallet(sellerKey).balance || 0);
+    const nextBalance = currentBalance + earned;
 
     updateUserWallet(sellerKey, (w) => ({
       balance: Number(w.balance || 0) + earned,
@@ -636,6 +651,51 @@
         ...(w.transactions || []),
       ],
     }));
+    syncSaldoToServer(sellerKey, nextBalance);
+  }
+
+  // Rekonsiliasi otomatis: setiap pesanan berstatus "Selesai" yang belum dikreditkan langsung masuk ke dompet penjual
+  function reconcileCompletedOrders() {
+    let changed = false;
+    const nextOrders = orders.map((o) => {
+      if (o.status === "Selesai" && !o.settledToSeller) {
+        const sellerKey = (o.sellerEmail || "").trim().toLowerCase();
+        const earned = Number(o.product?.price || 0);
+        if (sellerKey && earned > 0) {
+          const current = wallets[sellerKey] || { balance: 0, transactions: [] };
+          const alreadyLogged = (current.transactions || []).some((tx) =>
+            String(tx.subtitle || "").includes(o.id),
+          );
+          if (!alreadyLogged) {
+            const nextBal = Number(current.balance || 0) + earned;
+            wallets = {
+              ...wallets,
+              [sellerKey]: {
+                balance: nextBal,
+                transactions: [
+                  {
+                    title: `Hasil Penjualan: ${o.product.name}`,
+                    subtitle: `Pesanan ${o.id} selesai • Siap ditarik`,
+                    amount: `+${rupiah(earned)}`,
+                    type: "credit",
+                  },
+                  ...(current.transactions || []),
+                ],
+              },
+            };
+            syncSaldoToServer(sellerKey, nextBal);
+          }
+        }
+        changed = true;
+        return { ...o, settledToSeller: true };
+      }
+      return o;
+    });
+
+    if (changed) {
+      orders = nextOrders;
+      savePersistedState();
+    }
   }
 
   let settled = false;
@@ -1100,6 +1160,7 @@
   }
 
   function renderApp() {
+    reconcileCompletedOrders();
     expireCurrentPayment = expirePayment;
     const activeSelected = products.find((p) => p.id === selected?.id) || selected || products[0];
     const currentEmail = (email || "").toLowerCase();
@@ -1227,8 +1288,9 @@
         return;
       }
       if (method === "Dompet LokalShop") {
+        const nextBalance = Number(balance || 0) - total;
         updateUserWallet(currentEmail, (w) => ({
-          balance: Number(w.balance || 0) - total,
+          balance: nextBalance,
           transactions: [
             {
               title:
@@ -1245,6 +1307,7 @@
             ...(w.transactions || []),
           ],
         }));
+        syncSaldoToServer(currentEmail, nextBalance);
       }
 
       if (paymentType === "boost") {
@@ -1327,7 +1390,6 @@
         setName(user.nama || user.name || inputEmail.split("@")[0]);
         setEmail(resolvedEmail);
 
-        // Gabungkan saldo server dengan saldo penjualan lokal akun tersebut jika belum tersinkron
         updateUserWallet(resolvedEmail, (w) => ({
           balance: Math.max(Number(w.balance || 0), serverBalance),
           transactions: w.transactions || [],
@@ -1335,6 +1397,7 @@
 
         setLoggedIn(true);
         setPassword("");
+        reconcileCompletedOrders();
         go("home");
         notify(`Selamat datang kembali di LokalShop, ${user.nama || user.name || "Tetangga"}!`);
       } catch (err) {
@@ -1492,8 +1555,9 @@
         setError("Nominal penarikan minimal Rp 10.000 dan tidak melebihi saldo tersedia.");
         return;
       }
+      const nextBalance = Number(balance || 0) - amt;
       updateUserWallet(currentEmail, (w) => ({
-        balance: Number(w.balance || 0) - amt,
+        balance: nextBalance,
         transactions: [
           {
             title: `Tarik Dana ke ${withdrawMethod}`,
@@ -1504,6 +1568,7 @@
           ...(w.transactions || []),
         ],
       }));
+      syncSaldoToServer(currentEmail, nextBalance);
       setWithdrawAccount("");
       setWithdrawAmount("");
       setError("");
