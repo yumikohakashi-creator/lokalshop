@@ -908,7 +908,9 @@ public class LokalShopController {
         map.put("sellerEmail", penjual.getEmail());
         map.put("status", statusUi);
         map.put("settledToSeller", "Diteruskan".equalsIgnoreCase(statusDana));
-        map.put("place", "Gerbang Utama SV IPB Pajajaran");
+        map.put("place", t.getCodPoint() != null && t.getCodPoint().getNamaTitik() != null
+             ? t.getCodPoint().getNamaTitik()
+             : "Gerbang Utama SV IPB Pajajaran");
         LocalDateTime wkt = t.getWaktuPertemuan() != null ? t.getWaktuPertemuan() : LocalDateTime.now().plusDays(1);
         map.put("date", wkt.toLocalDate().toString());
         map.put("time", wkt.toLocalTime().toString().substring(0, 5));
@@ -920,6 +922,7 @@ public class LokalShopController {
         Pembayaran bayar = bayarOpt.orElseGet(() -> {
             Pembayaran baru = new Pembayaran();
             baru.setTransaksi(trx);
+            baru.setMetodePembayaran("QRIS");
             baru.setNominal(trx.getTotalHarga() != null ? trx.getTotalHarga() : trx.getBarang().getHarga());
             baru.setStatusPembayaran("Berhasil");
             baru.setStatusDana("Ditahan");
@@ -971,7 +974,16 @@ public class LokalShopController {
         }
 
         List<CodPoint> points = codPointRepo.findAll();
-        CodPoint cp = points.isEmpty() ? null : points.get(0);
+     CodPoint cp;
+     if (points.isEmpty()) {
+         CodPoint baruCp = new CodPoint();
+         baruCp.setNamaTitik("Gerbang Utama SV IPB Pajajaran");
+         baruCp.setAlamat("Jl. Kumbang No.14, Babakan, Bogor Tengah");
+         baruCp.setKoordinatLokasi("-6.5892, 106.8062");
+         cp = codPointRepo.save(baruCp);
+     } else {
+         cp = points.get(0);
+     }
 
         BigDecimal biayaLayanan = new BigDecimal("2000.00");
         BigDecimal totalBayar = barang.getHarga().add(biayaLayanan);
@@ -990,6 +1002,7 @@ public class LokalShopController {
 
         Pembayaran bayar = new Pembayaran();
         bayar.setTransaksi(savedTrx);
+        bayar.setMetodePembayaran(metode);
         bayar.setNominal(totalBayar);
         bayar.setStatusPembayaran("Berhasil");
         bayar.setStatusDana("Ditahan");
