@@ -1,6 +1,7 @@
 package com.example.lokalshop.model;
 
 import jakarta.persistence.*;
+import java.math.BigDecimal;
 
 @Entity
 @Table(name = "pengguna")
@@ -20,6 +21,9 @@ public class Pengguna {
     @Column(name = "koordinat_lokasi")
     private String koordinatLokasi;
 
+    @Column(name = "saldo")
+    private BigDecimal saldo = BigDecimal.ZERO;
+
     // Getter & Setter
     public Integer getIdPengguna() { return idPengguna; }
     public void setIdPengguna(Integer idPengguna) { this.idPengguna = idPengguna; }
@@ -33,4 +37,6 @@ public class Pengguna {
     public void setNomorTelepon(String nomorTelepon) { this.nomorTelepon = nomorTelepon; }
     public String getKoordinatLokasi() { return koordinatLokasi; }
     public void setKoordinatLokasi(String koordinatLokasi) { this.koordinatLokasi = koordinatLokasi; }
+    public BigDecimal getSaldo() { return saldo != null ? saldo : BigDecimal.ZERO; }
+    public void setSaldo(BigDecimal saldo) { this.saldo = saldo; }
 }

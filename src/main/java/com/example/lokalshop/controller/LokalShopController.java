@@ -3,6 +3,8 @@ package com.example.lokalshop.controller;
 import com.example.lokalshop.model.*;
 import com.example.lokalshop.repository.*;
 import jakarta.servlet.http.HttpSession;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
@@ -40,6 +42,15 @@ public class LokalShopController {
         this.boostRepo = boostRepo;
         this.pembayaranRepo = pembayaranRepo;
         this.ulasanRepo = ulasanRepo;
+    }
+
+    // ==========================================
+    // HALAMAN UTAMA (UI BARU DARI STATIC/INDEX.HTML)
+    // ==========================================
+
+    @GetMapping("/")
+    public String halamanUtama() {
+        return "forward:/index.html";
     }
 
     // ==========================================
@@ -91,6 +102,7 @@ public class LokalShopController {
         baru.setNomorTelepon(nomorTelepon);
         baru.setPassword(password);
         baru.setKoordinatLokasi(koordinatLokasi);
+        baru.setSaldo(BigDecimal.ZERO);
         Pengguna saved = penggunaRepo.save(baru);
 
         session.setAttribute("userLogin", saved);
@@ -106,71 +118,6 @@ public class LokalShopController {
     // ==========================================
     // BAGIAN KATALOG & LISTING BARANG
     // ==========================================
-
-    @GetMapping("/")
-    public String halamanUtama(
-            @RequestParam(required = false) String keyword,
-            @RequestParam(required = false) String kondisi,
-            HttpSession session,
-            Model model) {
-
-        // Boleh null jika pengunjung belum login (Guest Mode)
-        Pengguna userAktif = (Pengguna) session.getAttribute("userLogin");
-
-        // Hanya tampilkan barang berstatus "Tersedia"
-        List<Barang> daftarBarang = barangRepo.findByStatusListing("Tersedia");
-
-        // Filter berdasarkan pencarian nama barang atau kategori
-        if (keyword != null && !keyword.isEmpty()) {
-            String kataKunci = keyword.toLowerCase();
-            daftarBarang = daftarBarang.stream()
-                    .filter(b -> (b.getNamaBarang() != null && b.getNamaBarang().toLowerCase().contains(kataKunci)) ||
-                                 (b.getDeskripsi() != null && b.getDeskripsi().toLowerCase().contains(kataKunci)))
-                    .collect(Collectors.toList());
-        }
-
-        // Filter berdasarkan kondisi barang (Baru / Preloved)
-        if (kondisi != null && !kondisi.isEmpty()) {
-            daftarBarang = daftarBarang.stream()
-                    .filter(b -> b.getKondisiBarang() != null && b.getKondisiBarang().equalsIgnoreCase(kondisi))
-                    .collect(Collectors.toList());
-        }
-
-        // Cek barang dengan Super Boost Aktif
-        Set<Integer> boostedBarangIds = boostRepo.findByStatusBoost("Aktif").stream()
-                .map(b -> b.getBarang().getIdBarang())
-                .collect(Collectors.toSet());
-
-        for (Barang b : daftarBarang) {
-            if (boostedBarangIds.contains(b.getIdBarang())) {
-                b.setIsBoosted(true);
-            }
-        }
-
-        // Urutkan Super Boost HOT di paling atas, reguler terbaru di bawahnya
-        daftarBarang.sort((b1, b2) -> {
-            if (b1.getIsBoosted() != b2.getIsBoosted()) {
-                return b1.getIsBoosted() ? -1 : 1;
-            }
-            return b2.getIdBarang().compareTo(b1.getIdBarang());
-        });
-
-        // Hitung rata-rata rating per penjual
-        Map<Integer, String> ratingPenjualMap = new HashMap<>();
-        List<Ulasan> semuaUlasan = ulasanRepo.findAll();
-        Map<Integer, List<Ulasan>> ulasanPerPenjual = semuaUlasan.stream()
-                .collect(Collectors.groupingBy(u -> u.getPenjual().getIdPengguna()));
-
-        for (Map.Entry<Integer, List<Ulasan>> entry : ulasanPerPenjual.entrySet()) {
-            double avg = entry.getValue().stream().mapToInt(Ulasan::getRating).average().orElse(0.0);
-            ratingPenjualMap.put(entry.getKey(), String.format(Locale.US, "%.1f (%d)", avg, entry.getValue().size()));
-        }
-
-        model.addAttribute("userAktif", userAktif);
-        model.addAttribute("daftarBarang", daftarBarang);
-        model.addAttribute("ratingPenjualMap", ratingPenjualMap);
-        return "index";
-    }
 
     @GetMapping("/barang/tambah")
     public String formTambahBarang(HttpSession session, Model model) {
@@ -195,7 +142,6 @@ public class LokalShopController {
         Pengguna penjual = (Pengguna) session.getAttribute("userLogin");
         if (penjual == null) return "redirect:/login";
 
-        // Validasi backend: Foto barang wajib diunggah
         if (fotoFile == null || fotoFile.isEmpty()) {
             redirectAttrs.addFlashAttribute("error", "Foto barang wajib diunggah!");
             return "redirect:/barang/tambah";
@@ -248,13 +194,11 @@ public class LokalShopController {
         if (userAktif == null) return "redirect:/login";
 
         Barang barang = barangRepo.findById(idBarang).orElseThrow();
-        // Pastikan hanya pemilik barang yang bisa mengedit & barang belum terjual
         if (!barang.getPenjual().getIdPengguna().equals(userAktif.getIdPengguna()) ||
             "Terjual".equalsIgnoreCase(barang.getStatusListing())) {
             return "redirect:/penjual";
         }
 
-        // Pisahkan prefix [Kategori] dari deskripsi agar form edit rapi
         String kategoriTerpilih = "Lainnya";
         String deskripsiBersih = barang.getDeskripsi() != null ? barang.getDeskripsi() : "";
         if (deskripsiBersih.startsWith("[") && deskripsiBersih.contains("] ")) {
@@ -295,7 +239,6 @@ public class LokalShopController {
         barang.setKondisiBarang(kondisiBarang);
         barang.setDeskripsi("[" + kategori + "] " + deskripsi);
 
-        // Jika pengguna mengunggah foto baru, perbarui foto; jika kosong, pertahankan foto lama
         if (fotoFile != null && !fotoFile.isEmpty()) {
             try {
                 String contentType = fotoFile.getContentType() != null ? fotoFile.getContentType() : "image/jpeg";
@@ -322,7 +265,6 @@ public class LokalShopController {
             return "redirect:/penjual";
         }
 
-        // Cek relasi Foreign Key: jika barang sudah pernah diajukan transaksi, jangan dihapus paksa
         boolean adaTransaksi = transaksiRepo.findAll().stream()
                 .anyMatch(t -> t.getBarang().getIdBarang().equals(idBarang));
         if (adaTransaksi) {
@@ -330,7 +272,6 @@ public class LokalShopController {
             return "redirect:/penjual";
         }
 
-        // Hapus data Super Boost terkait terlebih dahulu jika ada (menjaga integritas FK)
         List<SuperBoost> boosts = boostRepo.findAll().stream()
                 .filter(b -> b.getBarang().getIdBarang().equals(idBarang))
                 .collect(Collectors.toList());
@@ -385,7 +326,6 @@ public class LokalShopController {
 
         Barang barang = barangRepo.findById(idBarang).orElseThrow();
 
-        // Cegah user membeli barangnya sendiri atau barang yang sudah Terjual
         if (barang.getPenjual().getIdPengguna().equals(userAktif.getIdPengguna()) ||
             !"Tersedia".equalsIgnoreCase(barang.getStatusListing())) {
             return "redirect:/";
@@ -452,7 +392,6 @@ public class LokalShopController {
 
         Barang barang = barangRepo.findById(idBarang).orElseThrow();
 
-        // Validasi backend: penjual tidak boleh membeli barang sendiri & barang harus masih Tersedia
         if (barang.getPenjual().getIdPengguna().equals(pembeli.getIdPengguna()) ||
             !"Tersedia".equalsIgnoreCase(barang.getStatusListing())) {
             return "redirect:/";
@@ -467,14 +406,13 @@ public class LokalShopController {
         trx.setPembeli(pembeli);
         trx.setCodPoint(codPoint);
         trx.setKodePengajuan("TRX-" + UUID.randomUUID().toString().substring(0, 6).toUpperCase());
-        trx.setJumlahBarang(1); // Dikunci 1 unit untuk barang preloved
+        trx.setJumlahBarang(1);
         trx.setBiayaLayanan(biayaLayanan);
         trx.setTotalHarga(totalBayar);
         trx.setStatusTransaksi("Pengajuan");
         trx.setWaktuPertemuan(LocalDateTime.parse(waktuPertemuan));
         Transaksi savedTrx = transaksiRepo.save(trx);
 
-        // Catat ke tabel pembayaran (Pending sampai di-ACC penjual & dibayar pembeli)
         Pembayaran bayar = new Pembayaran();
         bayar.setTransaksi(savedTrx);
         bayar.setMetodePembayaran("QRIS");
@@ -514,7 +452,6 @@ public class LokalShopController {
         return "riwayat-cod";
     }
 
-    // Halaman Tampilkan QRIS setelah jadwal di-ACC penjual
     @GetMapping("/transaksi/bayar/{idTransaksi}")
     public String halamanBayarQris(@PathVariable Integer idTransaksi, HttpSession session, Model model) {
         Pengguna userAktif = (Pengguna) session.getAttribute("userLogin");
@@ -530,7 +467,6 @@ public class LokalShopController {
         return "pembayaran-cod";
     }
 
-    // Proses Pembeli Konfirmasi Bayar QRIS -> Barang otomatis Terjual & hilang dari katalog
     @PostMapping("/transaksi/bayar/{idTransaksi}")
     public String prosesBayarQris(@PathVariable Integer idTransaksi, HttpSession session) {
         Pengguna userAktif = (Pengguna) session.getAttribute("userLogin");
@@ -638,7 +574,6 @@ public class LokalShopController {
         return "redirect:/transaksi";
     }
 
-    // Helper: Jika penjual & pembeli sudah konfirmasi, selesaikan transaksi & teruskan dana QRIS
     private void selesaikanTransaksiJikaDuaArah(Transaksi trx) {
         if (trx.getWktKonfirmPenjual() != null && trx.getWktKonfirmPembeli() != null) {
             trx.setStatusTransaksi("Selesai");
@@ -683,5 +618,252 @@ public class LokalShopController {
             ulasanRepo.save(ulasan);
         }
         return "redirect:/transaksi";
+    }
+
+    // =========================================================================
+    // REST API JSON UNTUK FRONTEND SPA (app.js) <-> POSTGRESQL (lokalshop_db)
+    // =========================================================================
+
+    private Map<String, Object> toUserDto(Pengguna p) {
+        Map<String, Object> map = new HashMap<>();
+        map.put("id", p.getIdPengguna());
+        map.put("nama", p.getNama());
+        map.put("email", p.getEmail());
+        map.put("nomorTelepon", p.getNomorTelepon());
+        map.put("koordinatLokasi", p.getKoordinatLokasi());
+        map.put("saldo", p.getSaldo() != null ? p.getSaldo() : BigDecimal.ZERO);
+        return map;
+    }
+
+    @PostMapping("/api/auth/register")
+    @ResponseBody
+    public ResponseEntity<?> apiRegister(@RequestBody Map<String, Object> payload, HttpSession session) {
+        String nama = payload.get("nama") != null ? payload.get("nama").toString().trim() : "";
+        String email = payload.get("email") != null ? payload.get("email").toString().trim().toLowerCase() : "";
+        String password = payload.get("password") != null ? payload.get("password").toString() : "";
+        String nomorTelepon = payload.get("nomorTelepon") != null ? payload.get("nomorTelepon").toString().trim() : "-";
+        String koordinatLokasi = payload.get("koordinatLokasi") != null ? payload.get("koordinatLokasi").toString().trim() : "-6.5892, 106.8062";
+
+        if (nama.isEmpty() || !email.contains("@") || password.length() < 6) {
+            return ResponseEntity.badRequest().body(Map.of("message", "Lengkapi nama, email valid, dan password minimal 6 karakter."));
+        }
+
+        if (penggunaRepo.findByEmail(email).isPresent()) {
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                    .body(Map.of("message", "Email sudah digunakan, silakan Masuk"));
+        }
+
+        Pengguna baru = new Pengguna();
+        baru.setNama(nama);
+        baru.setEmail(email);
+        baru.setPassword(password);
+        baru.setNomorTelepon(nomorTelepon);
+        baru.setKoordinatLokasi(koordinatLokasi);
+        baru.setSaldo(BigDecimal.ZERO);
+        Pengguna saved = penggunaRepo.save(baru);
+
+        session.setAttribute("userLogin", saved);
+        return ResponseEntity.ok(Map.of("user", toUserDto(saved)));
+    }
+
+    @PostMapping("/api/auth/login")
+    @ResponseBody
+    public ResponseEntity<?> apiLogin(@RequestBody Map<String, Object> payload, HttpSession session) {
+        String email = payload.get("email") != null ? payload.get("email").toString().trim().toLowerCase() : "";
+        String password = payload.get("password") != null ? payload.get("password").toString() : "";
+
+        Optional<Pengguna> userOpt = penggunaRepo.findByEmail(email);
+        if (userOpt.isEmpty() || !userOpt.get().getPassword().equals(password)) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(Map.of("message", "Email atau Password salah"));
+        }
+
+        Pengguna user = userOpt.get();
+        session.setAttribute("userLogin", user);
+        return ResponseEntity.ok(Map.of("user", toUserDto(user)));
+    }
+
+    @PostMapping("/api/auth/logout")
+    @ResponseBody
+    public ResponseEntity<?> apiLogout(HttpSession session) {
+        session.invalidate();
+        return ResponseEntity.ok(Map.of("message", "Logout berhasil"));
+    }
+
+    @GetMapping("/api/auth/me")
+    @ResponseBody
+    public ResponseEntity<?> apiMe(HttpSession session) {
+        Pengguna sessionUser = (Pengguna) session.getAttribute("userLogin");
+        if (sessionUser == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("message", "Belum login"));
+        }
+        Pengguna fresh = penggunaRepo.findById(sessionUser.getIdPengguna()).orElse(sessionUser);
+        session.setAttribute("userLogin", fresh);
+        return ResponseEntity.ok(Map.of("user", toUserDto(fresh)));
+    }
+
+    @PostMapping("/api/wallet/withdraw")
+    @ResponseBody
+    public ResponseEntity<?> apiWithdraw(@RequestBody Map<String, Object> payload, HttpSession session) {
+        Pengguna sessionUser = (Pengguna) session.getAttribute("userLogin");
+        if (sessionUser == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("message", "Silakan login terlebih dahulu"));
+        }
+        Pengguna user = penggunaRepo.findById(sessionUser.getIdPengguna()).orElseThrow();
+        BigDecimal nominal = new BigDecimal(payload.get("nominal").toString());
+        if (nominal.compareTo(new BigDecimal("10000")) < 0 || nominal.compareTo(user.getSaldo()) > 0) {
+            return ResponseEntity.badRequest().body(Map.of("message", "Nominal penarikan tidak valid atau melebihi saldo."));
+        }
+        user.setSaldo(user.getSaldo().subtract(nominal));
+        Pengguna updated = penggunaRepo.save(user);
+        session.setAttribute("userLogin", updated);
+        return ResponseEntity.ok(Map.of("user", toUserDto(updated)));
+    }
+
+    @GetMapping("/api/barang")
+    @ResponseBody
+    @SuppressWarnings("rawtypes")
+    public ResponseEntity<List> apiGetAllBarang() {
+        List<SuperBoost> activeBoosts = boostRepo.findAll().stream()
+                .filter(b -> "Aktif".equalsIgnoreCase(b.getStatusBoost()))
+                .collect(Collectors.toList());
+        Set<Integer> boostedBarangIds = activeBoosts.stream()
+                .map(b -> b.getBarang().getIdBarang())
+                .collect(Collectors.toSet());
+
+        List result = barangRepo.findAll().stream().map(b -> {
+            String kategori = "Alat Kuliah";
+            String desc = b.getDeskripsi() != null ? b.getDeskripsi() : "";
+            if (desc.startsWith("[") && desc.contains("] ")) {
+                int endIdx = desc.indexOf("] ");
+                kategori = desc.substring(1, endIdx);
+                desc = desc.substring(endIdx + 2);
+            }
+            Map<String, Object> item = new HashMap<>();
+            item.put("id", b.getIdBarang());
+            item.put("name", b.getNamaBarang());
+            item.put("price", b.getHarga());
+            item.put("category", kategori);
+            item.put("condition", b.getKondisiBarang() != null ? b.getKondisiBarang() : "Preloved");
+            item.put("description", desc);
+            item.put("customImage", b.getFotoBarang());
+            item.put("stock", "Tersedia".equalsIgnoreCase(b.getStatusListing()) ? 1 : 0);
+            item.put("seller", b.getPenjual().getNama());
+            item.put("sellerEmail", b.getPenjual().getEmail());
+            item.put("boosted", boostedBarangIds.contains(b.getIdBarang()));
+            item.put("distance", "700 m");
+            return (Map) item;
+        }).collect(Collectors.toList());
+
+        return ResponseEntity.ok(result);
+    }
+
+    @PostMapping("/api/barang")
+    @ResponseBody
+    public ResponseEntity<?> apiCreateBarang(@RequestBody Map<String, Object> payload, HttpSession session) {
+        Pengguna sessionUser = (Pengguna) session.getAttribute("userLogin");
+        if (sessionUser == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("message", "Silakan login terlebih dahulu"));
+        }
+        Pengguna penjual = penggunaRepo.findById(sessionUser.getIdPengguna()).orElseThrow();
+
+        Barang barang = new Barang();
+        barang.setPenjual(penjual);
+        barang.setNamaBarang(payload.get("name").toString());
+        barang.setHarga(new BigDecimal(payload.get("price").toString()));
+        barang.setKondisiBarang(payload.get("condition") != null ? payload.get("condition").toString() : "Preloved");
+        String kategori = payload.get("category") != null ? payload.get("category").toString() : "Alat Kuliah";
+        String deskripsi = payload.get("description") != null ? payload.get("description").toString() : "";
+        barang.setDeskripsi("[" + kategori + "] " + deskripsi);
+        barang.setFotoBarang(payload.get("customImage") != null ? payload.get("customImage").toString() : null);
+        int stock = payload.get("stock") != null ? Integer.parseInt(payload.get("stock").toString()) : 1;
+        barang.setStatusListing(stock > 0 ? "Tersedia" : "Terjual");
+
+        Barang saved = barangRepo.save(barang);
+        return ResponseEntity.ok(Map.of("id", saved.getIdBarang(), "message", "Barang tersimpan di database"));
+    }
+
+    @PutMapping("/api/barang/{idBarang}")
+    @ResponseBody
+    public ResponseEntity<?> apiUpdateBarang(
+            @PathVariable Integer idBarang,
+            @RequestBody Map<String, Object> payload,
+            HttpSession session) {
+        Pengguna sessionUser = (Pengguna) session.getAttribute("userLogin");
+        if (sessionUser == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("message", "Silakan login terlebih dahulu"));
+        }
+        Barang barang = barangRepo.findById(idBarang).orElseThrow();
+        if (!barang.getPenjual().getIdPengguna().equals(sessionUser.getIdPengguna())) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("message", "Bukan pemilik barang"));
+        }
+
+        barang.setNamaBarang(payload.get("name").toString());
+        barang.setHarga(new BigDecimal(payload.get("price").toString()));
+        barang.setKondisiBarang(payload.get("condition") != null ? payload.get("condition").toString() : "Preloved");
+        String kategori = payload.get("category") != null ? payload.get("category").toString() : "Alat Kuliah";
+        String deskripsi = payload.get("description") != null ? payload.get("description").toString() : "";
+        barang.setDeskripsi("[" + kategori + "] " + deskripsi);
+        if (payload.get("customImage") != null) {
+            barang.setFotoBarang(payload.get("customImage").toString());
+        }
+        int stock = payload.get("stock") != null ? Integer.parseInt(payload.get("stock").toString()) : 1;
+        barang.setStatusListing(stock > 0 ? "Tersedia" : "Terjual");
+
+        barangRepo.save(barang);
+        return ResponseEntity.ok(Map.of("message", "Barang berhasil diperbarui"));
+    }
+
+    @DeleteMapping("/api/barang/{idBarang}")
+    @ResponseBody
+    public ResponseEntity<?> apiDeleteBarang(@PathVariable Integer idBarang, HttpSession session) {
+        Pengguna sessionUser = (Pengguna) session.getAttribute("userLogin");
+        if (sessionUser == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("message", "Silakan login terlebih dahulu"));
+        }
+        Barang barang = barangRepo.findById(idBarang).orElseThrow();
+        if (!barang.getPenjual().getIdPengguna().equals(sessionUser.getIdPengguna())) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("message", "Bukan pemilik barang"));
+        }
+        boolean adaTransaksi = transaksiRepo.findAll().stream()
+                .anyMatch(t -> t.getBarang().getIdBarang().equals(idBarang));
+        if (adaTransaksi) {
+            return ResponseEntity.badRequest().body(Map.of("message", "Barang memiliki riwayat transaksi COD dan tidak dapat dihapus."));
+        }
+        List<SuperBoost> boosts = boostRepo.findAll().stream()
+                .filter(b -> b.getBarang().getIdBarang().equals(idBarang))
+                .collect(Collectors.toList());
+        if (!boosts.isEmpty()) boostRepo.deleteAll(boosts);
+        barangRepo.delete(barang);
+        return ResponseEntity.ok(Map.of("message", "Barang berhasil dihapus"));
+    }
+
+    @PostMapping("/api/barang/{idBarang}/boost")
+    @ResponseBody
+    public ResponseEntity<?> apiBoostBarang(@PathVariable Integer idBarang, HttpSession session) {
+        Pengguna sessionUser = (Pengguna) session.getAttribute("userLogin");
+        if (sessionUser == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("message", "Silakan login terlebih dahulu"));
+        }
+        Pengguna user = penggunaRepo.findById(sessionUser.getIdPengguna()).orElseThrow();
+        BigDecimal fee = new BigDecimal("5000");
+        if (user.getSaldo().compareTo(fee) < 0) {
+            return ResponseEntity.badRequest().body(Map.of("message", "Saldo Dompet LokalShop tidak cukup."));
+        }
+        Barang barang = barangRepo.findById(idBarang).orElseThrow();
+        user.setSaldo(user.getSaldo().subtract(fee));
+        Pengguna updatedUser = penggunaRepo.save(user);
+        session.setAttribute("userLogin", updatedUser);
+
+        SuperBoost boost = new SuperBoost();
+        boost.setBarang(barang);
+        boost.setDurasiJam(72);
+        boost.setHargaBoost(fee);
+        boost.setWaktuMulai(LocalDateTime.now());
+        boost.setWaktuSelesai(LocalDateTime.now().plusHours(72));
+        boost.setStatusBoost("Aktif");
+        boostRepo.save(boost);
+
+        return ResponseEntity.ok(Map.of("user", toUserDto(updatedUser), "message", "Super Boost aktif!"));
     }
 }
