@@ -3,7 +3,7 @@ package com.example.lokalshop.model;
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
 
-@Entity
+@Entity // [ORM] Entitas rating dan ulasan pasca-transaksi COD selesai
 @Table(name = "ulasan")
 public class Ulasan {
 
@@ -12,15 +12,15 @@ public class Ulasan {
     @Column(name = "id_ulasan")
     private Integer idUlasan;
 
-    @OneToOne
+    @OneToOne // [RELASI 1-KE-1] Satu transaksi hanya boleh memiliki satu ulasan
     @JoinColumn(name = "id_transaksi", nullable = false, unique = true)
     private Transaksi transaksi;
 
-    @ManyToOne
+    @ManyToOne // [ASSOCIATION] Relasi ke objek Pengguna yang memberi ulasan
     @JoinColumn(name = "id_pengulas", nullable = false)
     private Pengguna pengulas;
 
-    @ManyToOne
+    @ManyToOne // [ASSOCIATION] Relasi ke objek Pengguna yang menerima ulasan
     @JoinColumn(name = "id_penjual", nullable = false)
     private Pengguna penjual;
 
@@ -31,8 +31,9 @@ public class Ulasan {
     private String komentar;
 
     @Column(name = "waktu_ulasan")
-    private LocalDateTime waktuUlasan = LocalDateTime.now();
+    private LocalDateTime waktuUlasan = LocalDateTime.now(); // Otomatis terisi waktu saat objek dibuat
 
+    // [ENCAPSULATION - GETTER & SETTER]
     public Integer getIdUlasan() { return idUlasan; }
     public void setIdUlasan(Integer idUlasan) { this.idUlasan = idUlasan; }
     public Transaksi getTransaksi() { return transaksi; }

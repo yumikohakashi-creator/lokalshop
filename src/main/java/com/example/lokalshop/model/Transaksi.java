@@ -4,7 +4,7 @@ import jakarta.persistence.*;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
-@Entity
+@Entity // [ORM] Class inti yang menghubungkan Pembeli, Barang, dan Lokasi COD
 @Table(name = "transaksi")
 public class Transaksi {
     @Id
@@ -12,20 +12,20 @@ public class Transaksi {
     @Column(name = "id_transaksi")
     private Integer idTransaksi;
 
-    @ManyToOne
+    @ManyToOne // [ASSOCIATION / RELASI OBJEK] Satu barang tercatat pada pengajuan transaksi
     @JoinColumn(name = "id_barang", nullable = false)
-    private Barang barang;
+    private Barang barang; // Menyimpan objek Barang secara utuh
 
-    @ManyToOne
+    @ManyToOne // [ASSOCIATION] Satu pengguna bisa melakukan banyak transaksi
     @JoinColumn(name = "id_pembeli", nullable = false)
-    private Pengguna pembeli;
+    private Pengguna pembeli; // Referensi ke objek Pengguna yang membeli
 
-    @ManyToOne
+    @ManyToOne // [ASSOCIATION] Banyak transaksi bisa memilih titik temu CodPoint yang sama
     @JoinColumn(name = "id_cod", nullable = false)
-    private CodPoint codPoint;
+    private CodPoint codPoint; // Referensi ke objek lokasi COD
 
     @Column(name = "kode_pengajuan")
-    private String kodePengajuan;
+    private String kodePengajuan; // [ENCAPSULATION] Kode unik transaksi
 
     @Column(name = "jumlah_barang")
     private Integer jumlahBarang;
@@ -37,7 +37,7 @@ public class Transaksi {
     private BigDecimal biayaLayanan = BigDecimal.ZERO;
 
     @Column(name = "status_transaksi")
-    private String statusTransaksi = "Pengajuan";
+    private String statusTransaksi = "Pengajuan"; // [STATE] Mengatur siklus hidup transaksi
 
     @Column(name = "waktu_pertemuan")
     private LocalDateTime waktuPertemuan;
@@ -51,7 +51,7 @@ public class Transaksi {
     @Column(name = "alasan_batal")
     private String alasanBatal;
 
-    // Getter & Setter
+    // [ENCAPSULATION - GETTER & SETTER] Akses terkontrol ke seluruh state transaksi
     public Integer getIdTransaksi() { return idTransaksi; }
     public void setIdTransaksi(Integer idTransaksi) { this.idTransaksi = idTransaksi; }
     public Barang getBarang() { return barang; }

@@ -4,7 +4,7 @@ import jakarta.persistence.*;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
-@Entity
+@Entity // [ORM] Entitas fitur promosi berbayar untuk menaikkan posisi barang
 @Table(name = "super_boost")
 public class SuperBoost {
     @Id
@@ -12,7 +12,7 @@ public class SuperBoost {
     @Column(name = "id_boost")
     private Integer idBoost;
 
-    @ManyToOne
+    @ManyToOne // [ASSOCIATION] Satu Barang dapat dipromosikan berkali-kali melalui objek SuperBoost
     @JoinColumn(name = "id_barang", nullable = false)
     private Barang barang;
 
@@ -29,9 +29,9 @@ public class SuperBoost {
     private LocalDateTime waktuSelesai;
 
     @Column(name = "status_boost")
-    private String statusBoost; // 'Pending', 'Aktif', 'Selesai'
+    private String statusBoost;
 
-    // Getter & Setter
+    // [ENCAPSULATION - GETTER & SETTER]
     public Integer getIdBoost() { return idBoost; }
     public void setIdBoost(Integer idBoost) { this.idBoost = idBoost; }
     public Barang getBarang() { return barang; }

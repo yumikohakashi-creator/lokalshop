@@ -3,23 +3,23 @@ package com.example.lokalshop.model;
 import jakarta.persistence.*;
 import java.math.BigDecimal;
 
-@Entity
+@Entity // [ORM/PBO] Memetakan class Java ini menjadi tabel 'barang' di database PostgreSQL
 @Table(name = "barang")
 public class Barang {
-    @Id
+    @Id // [IDENTITAS OBJEK] Primary Key unik untuk membedakan tiap instans objek Barang
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "id_barang")
-    private Integer idBarang;
+    private Integer idBarang; // [ENCAPSULATION] Atribut dibuat private agar tidak diubah sembarangan dari luar class
 
-    @ManyToOne
+    @ManyToOne // [RELASI OBJEK / ASSOCIATION] Banyak objek Barang dimiliki oleh satu objek Pengguna
     @JoinColumn(name = "id_penjual", nullable = false)
-    private Pengguna penjual;
+    private Pengguna penjual; // [COMPOSITION] Menyimpan referensi objek Pengguna langsung, bukan sekadar integer ID
 
     @Column(name = "nama_barang")
-    private String namaBarang;
+    private String namaBarang; // [ENCAPSULATION] Information hiding
 
     private String deskripsi;
-    private BigDecimal harga;
+    private BigDecimal harga; // Menggunakan objek BigDecimal agar perhitungan uang presisi
 
     @Column(name = "kondisi_barang")
     private String kondisiBarang;
@@ -28,13 +28,12 @@ public class Barang {
     private String fotoBarang;
 
     @Column(name = "status_listing")
-    private String statusListing = "Tersedia";
+    private String statusListing = "Tersedia"; // [DEFAULT STATE] Nilai awal atribut saat objek Barang baru diinstansiasi
 
-    // Atribut tambahan sementara untuk UI badge Super Boost
-    @Transient
+    @Transient // [NON-PERSISTENT STATE] Atribut khusus objek di memori Java untuk UI, tidak dibuatkan kolom di database
     private boolean isBoosted = false;
 
-    // Getter & Setter
+    // [ENCAPSULATION - GETTER & SETTER] Akses terkontrol untuk membaca & mengubah atribut private
     public Integer getIdBarang() { return idBarang; }
     public void setIdBarang(Integer idBarang) { this.idBarang = idBarang; }
     public Pengguna getPenjual() { return penjual; }
