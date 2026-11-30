@@ -2,7 +2,7 @@
 (() => {
   "use strict";
 
-  const STORAGE_KEY = "lokalshop_app_state_v2";
+  const STORAGE_KEY = "lokalshop_app_state_v3";
   const API_BASE = "/api";
   const ADMIN_FEE = 2000;
   const SUPER_BOOST_FEE = 5000;
@@ -164,7 +164,7 @@
     return `${km.toFixed(1).replace(".", ",")} km`;
   }
 
-  // Helper kompresi gambar upload ke DataURL (maks 720px) agar ringan di localStorage & API
+  // Helper kompresi gambar upload ke DataURL (maks 720px)
   function readAndCompressImage(file) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
@@ -313,6 +313,7 @@
       sellerName: "Raka Pratama",
       sellerEmail: "raka@lokalshop.id",
       status: "Menunggu Konfirmasi",
+      settledToSeller: false,
       place: "Gerbang Utama SV IPB Pajajaran",
       date: new Date(Date.now() + 86400000).toISOString().slice(0, 10),
       time: "16:30",
@@ -325,6 +326,7 @@
       sellerName: "Yumiko",
       sellerEmail: "yumiko@lokalshop.id",
       status: "Menunggu Konfirmasi",
+      settledToSeller: false,
       place: "Taman Sempur",
       date: new Date(Date.now() + 86400000).toISOString().slice(0, 10),
       time: "17:00",
@@ -333,7 +335,7 @@
 
   function loadPersistedState() {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
+      const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem("lokalshop_app_state_v2");
       return raw ? JSON.parse(raw) : null;
     } catch (_) {
       return null;
@@ -354,8 +356,7 @@
           name,
           email,
           loggedIn,
-          balance,
-          transactions,
+          wallets,
         }),
       );
     } catch (_) {}
@@ -583,23 +584,60 @@
       savePersistedState();
     },
   );
-  // Saldo default Rp 0 sesuai dengan database public.pengguna
-  let balance = saved?.balance ?? 0;
-  const setBalance = createSetter(
-    () => balance,
+
+  // Dompet disimpan per email pengguna: { [email]: { balance: number, transactions: [] } }
+  let wallets = saved?.wallets || {};
+  if (saved?.email && typeof saved?.balance === "number" && !wallets[saved.email.toLowerCase()]) {
+    wallets[saved.email.toLowerCase()] = {
+      balance: saved.balance,
+      transactions: saved.transactions || [],
+    };
+  }
+  const setWallets = createSetter(
+    () => wallets,
     (value) => {
-      balance = value;
+      wallets = value;
       savePersistedState();
     },
   );
-  let transactions = saved?.transactions || [];
-  const setTransactions = createSetter(
-    () => transactions,
-    (value) => {
-      transactions = value;
-      savePersistedState();
-    },
-  );
+
+  function getUserWallet(targetEmail) {
+    const key = (targetEmail || "").trim().toLowerCase();
+    if (!key) return { balance: 0, transactions: [] };
+    return wallets[key] || { balance: 0, transactions: [] };
+  }
+
+  function updateUserWallet(targetEmail, updater) {
+    const key = (targetEmail || "").trim().toLowerCase();
+    if (!key) return;
+    setWallets((prev) => {
+      const current = prev[key] || { balance: 0, transactions: [] };
+      const next = updater(current);
+      return { ...prev, [key]: next };
+    });
+  }
+
+  // Teruskan dana penjualan ke Dompet LokalShop milik penjual ketika pesanan selesai
+  function settleOrderToSeller(targetOrder) {
+    if (!targetOrder || targetOrder.settledToSeller) return;
+    const sellerKey = (targetOrder.sellerEmail || "").trim().toLowerCase();
+    const earned = Number(targetOrder.product?.price || 0);
+    if (!sellerKey || earned <= 0) return;
+
+    updateUserWallet(sellerKey, (w) => ({
+      balance: Number(w.balance || 0) + earned,
+      transactions: [
+        {
+          title: `Hasil Penjualan: ${targetOrder.product.name}`,
+          subtitle: `Pesanan ${targetOrder.id} selesai • Siap ditarik`,
+          amount: `+${rupiah(earned)}`,
+          type: "credit",
+        },
+        ...(w.transactions || []),
+      ],
+    }));
+  }
+
   let settled = false;
   const setSettled = createSetter(
     () => settled,
@@ -1065,6 +1103,10 @@
     expireCurrentPayment = expirePayment;
     const activeSelected = products.find((p) => p.id === selected?.id) || selected || products[0];
     const currentEmail = (email || "").toLowerCase();
+    const myWallet = getUserWallet(currentEmail);
+    const balance = myWallet.balance;
+    const transactions = myWallet.transactions;
+
     const isOwnSelected =
       loggedIn && currentEmail && activeSelected?.sellerEmail?.toLowerCase() === currentEmail;
     const total =
@@ -1083,6 +1125,11 @@
       loggedIn && currentEmail
         ? orders.filter((o) => o.sellerEmail?.toLowerCase() === currentEmail)
         : [];
+
+    // Hitung dana penjualan yang masih tertahan (escrow) selama pesanan belum selesai
+    const pendingEscrow = sellOrders
+      .filter((o) => !["Selesai", "Ditolak"].includes(o.status))
+      .reduce((sum, o) => sum + Number(o.product?.price || 0), 0);
 
     function notify(message) {
       clearTimeout(toastTimer);
@@ -1180,22 +1227,24 @@
         return;
       }
       if (method === "Dompet LokalShop") {
-        setBalance((b) => b - total);
-        setTransactions((prev) => [
-          {
-            title:
-              paymentType === "boost"
-                ? `Super Boost: ${activeSelected.name}`
-                : `Pembelian ${activeSelected.name}`,
-            subtitle:
-              paymentType === "boost"
-                ? "Hari ini • Promosi 7 hari"
-                : "Hari ini • Pembayaran Dompet",
-            amount: `-${rupiah(total)}`,
-            type: "debit",
-          },
-          ...prev,
-        ]);
+        updateUserWallet(currentEmail, (w) => ({
+          balance: Number(w.balance || 0) - total,
+          transactions: [
+            {
+              title:
+                paymentType === "boost"
+                  ? `Super Boost: ${activeSelected.name}`
+                  : `Pembelian ${activeSelected.name}`,
+              subtitle:
+                paymentType === "boost"
+                  ? "Hari ini • Promosi 7 hari"
+                  : "Hari ini • Pembayaran Dompet",
+              amount: `-${rupiah(total)}`,
+              type: "debit",
+            },
+            ...(w.transactions || []),
+          ],
+        }));
       }
 
       if (paymentType === "boost") {
@@ -1234,6 +1283,7 @@
         sellerName: activeSelected.seller,
         sellerEmail: activeSelected.sellerEmail,
         status: "Menunggu Konfirmasi",
+        settledToSeller: false,
         place: "Gerbang Utama SV IPB Pajajaran",
         date: new Date(Date.now() + 86400000).toISOString().slice(0, 10),
         time: "16:30",
@@ -1270,10 +1320,19 @@
         }
 
         const user = data.user || data;
+        const resolvedEmail = (user.email || inputEmail).toLowerCase();
+        const serverBalance = Number(user.saldo ?? user.balance ?? 0);
+
         setUserId(user.id ?? null);
         setName(user.nama || user.name || inputEmail.split("@")[0]);
-        setEmail(user.email || inputEmail);
-        setBalance(Number(user.saldo ?? user.balance ?? 0));
+        setEmail(resolvedEmail);
+
+        // Gabungkan saldo server dengan saldo penjualan lokal akun tersebut jika belum tersinkron
+        updateUserWallet(resolvedEmail, (w) => ({
+          balance: Math.max(Number(w.balance || 0), serverBalance),
+          transactions: w.transactions || [],
+        }));
+
         setLoggedIn(true);
         setPassword("");
         go("home");
@@ -1319,8 +1378,7 @@
         setUserId(user.id ?? null);
         setName(user.nama || user.name || cleanName);
         setEmail(user.email || cleanEmail);
-        setBalance(0);
-        setTransactions([]);
+        updateUserWallet(cleanEmail, () => ({ balance: 0, transactions: [] }));
         setLoggedIn(true);
         setPassword("");
         go("home");
@@ -1434,16 +1492,18 @@
         setError("Nominal penarikan minimal Rp 10.000 dan tidak melebihi saldo tersedia.");
         return;
       }
-      setBalance((b) => b - amt);
-      setTransactions((prev) => [
-        {
-          title: `Tarik Dana ke ${withdrawMethod}`,
-          subtitle: `${withdrawAccount} (${withdrawAccountName})`,
-          amount: `-${rupiah(amt)}`,
-          type: "debit",
-        },
-        ...prev,
-      ]);
+      updateUserWallet(currentEmail, (w) => ({
+        balance: Number(w.balance || 0) - amt,
+        transactions: [
+          {
+            title: `Tarik Dana ke ${withdrawMethod}`,
+            subtitle: `${withdrawAccount} (${withdrawAccountName})`,
+            amount: `-${rupiah(amt)}`,
+            type: "debit",
+          },
+          ...(w.transactions || []),
+        ],
+      }));
       setWithdrawAccount("");
       setWithdrawAmount("");
       setError("");
@@ -2221,7 +2281,7 @@
                   null,
                   paymentType === "boost"
                     ? `Super Boost untuk ${activeSelected.name} langsung aktif 7 hari setelah konfirmasi.`
-                    : "Stok berhasil dikunci. Dana aman hingga barang diterima.",
+                    : "Stok berhasil dikunci. Dana ditahan aman hingga barang diterima saat COD.",
                 ),
               ),
               error && el(Notice, { error: true }, error),
@@ -2246,7 +2306,7 @@
               { className: "muted" },
               "Yeay, pembayaranmu sudah kami terima!",
               el("br", null),
-              "Tunggu konfirmasi penjual, lalu atur titik Safe COD-mu.",
+              "Dana disimpan aman oleh LokalShop dan akan masuk ke Dompet Penjual setelah COD selesai.",
             ),
             el(
               "div",
@@ -2559,7 +2619,6 @@
             el(
               "form",
               { className: "surface form-stack", onSubmit: saveProduct },
-              // UPLOAD FOTO PRODUK SENDIRI (BERSIH & MINIMALIS DI TENGAH)
               el(
                 "div",
                 {
@@ -2838,7 +2897,7 @@
                                         : x,
                                     ),
                                   );
-                                  notify("Pesanan diterima! Silakan atur titik temu Safe COD.");
+                                  notify("Pesanan diterima! Dana ditahan aman hingga COD selesai.");
                                 },
                               },
                               "Terima Pesanan",
@@ -2862,7 +2921,7 @@
                           Notice,
                           null,
                           el(Icon, { name: "check", size: 18 }),
-                          " Pesanan diterima. Yuk, tentukan pertemuan Safe COD!",
+                          " Pesanan diterima (dana ditahan aman). Yuk, tentukan pertemuan Safe COD!",
                         ),
                         el(
                           Button,
@@ -2942,16 +3001,20 @@
                                 className: "full",
                                 onClick: () => {
                                   setActiveOrder(realIndex);
+                                  settleOrderToSeller(o);
                                   setOrders((prev) =>
                                     prev.map((x, i) =>
-                                      i === realIndex ? { ...x, status: "Selesai" } : x,
+                                      i === realIndex
+                                        ? { ...x, status: "Selesai", settledToSeller: true }
+                                        : x,
                                     ),
                                   );
+                                  setSettled(true);
                                   setRating(0);
                                   setReview("");
                                   setReviewed(false);
                                   go("review");
-                                  notify("Barang diterima! Dana diteruskan ke penjual.");
+                                  notify("Barang diterima! Dana otomatis masuk ke Dompet Penjual.");
                                 },
                               },
                               "Konfirmasi Barang Diterima ",
@@ -2977,15 +3040,20 @@
                               className: "full",
                               onClick: () => {
                                 setActiveOrder(realIndex);
+                                settleOrderToSeller(o);
                                 setOrders((prev) =>
                                   prev.map((x, i) =>
-                                    i === realIndex ? { ...x, status: "Selesai" } : x,
+                                    i === realIndex
+                                      ? { ...x, status: "Selesai", settledToSeller: true }
+                                      : x,
                                   ),
                                 );
+                                setSettled(true);
                                 setRating(0);
                                 setReview("");
                                 setReviewed(false);
                                 go("review");
+                                notify("Barang diterima! Dana otomatis masuk ke Dompet Penjual.");
                               },
                             },
                             "Sudah Diterima ",
@@ -3000,7 +3068,7 @@
                           Notice,
                           null,
                           el(Icon, { name: "check", size: 18 }),
-                          " Transaksi selesai. Dana telah diteruskan ke penjual.",
+                          " Transaksi selesai. Dana telah diteruskan ke Dompet LokalShop penjual.",
                         ),
                         el(
                           Button,
@@ -3134,14 +3202,25 @@
                 Notice,
                 null,
                 el(Icon, { name: "check" }),
-                el("span", null, "Dana penjualan telah diteruskan ke saldo"),
+                el("span", null, "Dana penjualan telah diteruskan ke saldo dan siap ditarik kapan saja."),
+              ),
+            pendingEscrow > 0 &&
+              el(
+                Notice,
+                null,
+                el(Icon, { name: "clock" }),
+                el(
+                  "span",
+                  null,
+                  `Dana tertahan transaksi COD berjalan: ${rupiah(pendingEscrow)} (otomatis masuk ke saldo setelah pembeli konfirmasi barang diterima).`,
+                ),
               ),
             el(
               "section",
               { className: "wallet-card" },
               el("span", null, el(Icon, { name: "wallet", size: 17 }), " SALDO TERSEDIA"),
               el("div", null, rupiah(balance)),
-              el("p", null, "Aman tersimpan, siap ditarik ke rekening atau e-wallet."),
+              el("p", null, "Aman tersimpan di Dompet LokalShop sampai kamu melakukan penarikan."),
               el(
                 Button,
                 {
@@ -3779,7 +3858,7 @@
                     Notice,
                     null,
                     el(Icon, { name: "wallet" }),
-                    " Dana penjualan telah diteruskan ke saldo",
+                    " Dana penjualan telah diteruskan ke saldo Dompet LokalShop",
                   ),
                 el(
                   Button,
